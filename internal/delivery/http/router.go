@@ -6,19 +6,23 @@ import (
 
 // Router sets up all HTTP routes
 type Router struct {
-	userHandler *UserHandler
+	userHandler    *UserHandler
+	authHandler    *AuthHandler
+	authMiddleware *AuthMiddleware
 }
 
 // NewRouter creates a new router
-func NewRouter(userHandler *UserHandler) *Router {
+func NewRouter(userHandler *UserHandler, authHandler *AuthHandler, authMiddleware *AuthMiddleware) *Router {
 	return &Router{
-		userHandler: userHandler,
+		userHandler:    userHandler,
+		authHandler:    authHandler,
+		authMiddleware: authMiddleware,
 	}
 }
 
 // Setup configures all routes
 func (r *Router) Setup(engine *gin.Engine) {
-	// Health check
+	// Health check (public)
 	engine.GET("/health", func(c *gin.Context) {
 		c.JSON(200, gin.H{
 			"status": "ok",
@@ -28,8 +32,23 @@ func (r *Router) Setup(engine *gin.Engine) {
 	// API v1 routes
 	v1 := engine.Group("/api/v1")
 	{
-		// User routes
+		// Auth routes (public - no authentication required)
+		auth := v1.Group("/auth")
+		{
+			auth.POST("/signup", r.authHandler.SignUp)
+			auth.POST("/login", r.authHandler.Login)
+			auth.POST("/refresh", r.authHandler.RefreshToken)
+			auth.GET("/callback", r.authHandler.VerifyEmail)      // Email verification callback
+			auth.POST("/resend", r.authHandler.ResendConfirmation) // Resend confirmation
+			
+			// Protected auth routes (require authentication)
+			auth.POST("/logout", r.authMiddleware.RequireAuth(), r.authHandler.Logout)
+			auth.GET("/profile", r.authMiddleware.RequireAuth(), r.authHandler.GetProfile)
+		}
+
+		// User routes (protected - authentication required)
 		users := v1.Group("/users")
+		users.Use(r.authMiddleware.RequireAuth()) // Apply auth middleware to all user routes
 		{
 			users.POST("", r.userHandler.CreateUser)
 			users.GET("", r.userHandler.ListUsers)

@@ -7,6 +7,8 @@ import (
 // Client wraps the Supabase client
 type Client struct {
 	*supa.Client
+	URL string
+	Key string
 }
 
 // NewClient creates a new Supabase client
@@ -16,5 +18,9 @@ func NewClient(url, key string) (*Client, error) {
 		return nil, err
 	}
 
-	return &Client{Client: client}, nil
+	return &Client{
+		Client: client,
+		URL:    url,
+		Key:    key,
+	}, nil
 }

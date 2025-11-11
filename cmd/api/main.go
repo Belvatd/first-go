@@ -33,9 +33,13 @@ func main() {
 
 	// Initialize HTTP handlers
 	userHandler := httpDelivery.NewUserHandler(userUsecase)
+	authHandler := httpDelivery.NewAuthHandler(supabaseClient)
+
+	// Initialize middleware
+	authMiddleware := httpDelivery.NewAuthMiddleware(supabaseClient)
 
 	// Initialize router
-	router := httpDelivery.NewRouter(userHandler)
+	router := httpDelivery.NewRouter(userHandler, authHandler, authMiddleware)
 
 	// Set up Gin engine
 	if cfg.Server.Env == "production" {
