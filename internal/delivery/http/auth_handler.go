@@ -3,6 +3,8 @@ package http
 import (
 	"net/http"
 
+	"github.com/belvatd/first-go/internal/domain"
+	"github.com/belvatd/first-go/internal/usecase"
 	"github.com/belvatd/first-go/pkg/supabase"
 	"github.com/gin-gonic/gin"
 )
@@ -10,12 +12,14 @@ import (
 // AuthHandler handles authentication operations
 type AuthHandler struct {
 	supabaseClient *supabase.Client
+	userUsecase    usecase.UserUsecase
 }
 
 // NewAuthHandler creates a new auth handler
-func NewAuthHandler(supabaseClient *supabase.Client) *AuthHandler {
+func NewAuthHandler(supabaseClient *supabase.Client, userUsecase usecase.UserUsecase) *AuthHandler {
 	return &AuthHandler{
 		supabaseClient: supabaseClient,
+		userUsecase:    userUsecase,
 	}
 }
 
@@ -53,25 +57,56 @@ func (h *AuthHandler) SignUp(c *gin.Context) {
 	var req SignUpRequest
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+		c.JSON(http.StatusBadRequest, ErrorResponseData(http.StatusBadRequest, err.Error()))
 		return
 	}
 
-	// Sign up using Supabase Auth
+	// Sign up using Supabase Auth (creates user in auth.users)
 	authResp, err := h.supabaseClient.SignUp(c.Request.Context(), req.Email, req.Password)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, ErrorResponse{
-			Error: "Failed to sign up: " + err.Error(),
+		c.JSON(http.StatusBadRequest, ErrorResponseData(
+			http.StatusBadRequest,
+			"Failed to sign up: "+err.Error(),
+		))
+		return
+	}
+
+	// authResp.User is a struct, not interface
+	authID := authResp.User.ID
+
+	// Create user profile in public.users table
+	user, err := h.userUsecase.CreateUser(c.Request.Context(), &domain.CreateUserRequest{
+		AuthID: authID,
+		Email:  req.Email,
+		Name:   req.Email, // Default name to email, user can update later
+	})
+	if err != nil {
+		// Log error but don't fail the signup
+		// User is already created in auth.users
+		c.JSON(http.StatusCreated, APIResponse{
+			StatusCode: http.StatusCreated,
+			Message:    "User created in auth but profile creation failed. Please contact support.",
+			Data: gin.H{
+				"access_token":  authResp.AccessToken,
+				"refresh_token": authResp.RefreshToken,
+				"user":          authResp.User,
+				"expires_in":    authResp.ExpiresIn,
+			},
+			Error: err.Error(),
 		})
 		return
 	}
 
-	c.JSON(http.StatusCreated, AuthResponse{
-		AccessToken:  authResp.AccessToken,
-		RefreshToken: authResp.RefreshToken,
-		User:         authResp.User,
-		ExpiresIn:    authResp.ExpiresIn,
-	})
+	c.JSON(http.StatusCreated, SuccessResponse(
+		http.StatusCreated,
+		"User registered successfully",
+		gin.H{
+			"access_token":  authResp.AccessToken,
+			"refresh_token": authResp.RefreshToken,
+			"user":          user,
+			"expires_in":    authResp.ExpiresIn,
+		},
+	))
 }
 
 // Login handles user authentication
@@ -88,7 +123,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 	var req LoginRequest
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+		c.JSON(http.StatusBadRequest, ErrorResponseData(http.StatusBadRequest, err.Error()))
 		return
 	}
 
@@ -96,18 +131,40 @@ func (h *AuthHandler) Login(c *gin.Context) {
 	authResp, err := h.supabaseClient.SignIn(c.Request.Context(), req.Email, req.Password)
 	if err != nil {
 		// Log detailed error for debugging
-		c.JSON(http.StatusUnauthorized, ErrorResponse{
-			Error: err.Error(), // Show actual error from Supabase
-		})
+		c.JSON(http.StatusUnauthorized, ErrorResponseData(
+			http.StatusUnauthorized,
+			err.Error(), // Show actual error from Supabase
+		))
 		return
 	}
 
-	c.JSON(http.StatusOK, AuthResponse{
-		AccessToken:  authResp.AccessToken,
-		RefreshToken: authResp.RefreshToken,
-		User:         authResp.User,
-		ExpiresIn:    authResp.ExpiresIn,
-	})
+	// Get user profile from public.users
+	user, err := h.userUsecase.GetUserByAuthID(c.Request.Context(), authResp.User.ID)
+	if err != nil {
+		// If profile not found, return auth user data
+		c.JSON(http.StatusOK, SuccessResponse(
+			http.StatusOK,
+			"Login successful (profile not found)",
+			gin.H{
+				"access_token":  authResp.AccessToken,
+				"refresh_token": authResp.RefreshToken,
+				"user":          authResp.User,
+				"expires_in":    authResp.ExpiresIn,
+			},
+		))
+		return
+	}
+
+	c.JSON(http.StatusOK, SuccessResponse(
+		http.StatusOK,
+		"Login successful",
+		gin.H{
+			"access_token":  authResp.AccessToken,
+			"refresh_token": authResp.RefreshToken,
+			"user":          user,
+			"expires_in":    authResp.ExpiresIn,
+		},
+	))
 }
 
 // Logout handles user logout
@@ -122,24 +179,28 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 	// Get token from context (set by auth middleware)
 	token, exists := c.Get("auth_token")
 	if !exists {
-		c.JSON(http.StatusUnauthorized, ErrorResponse{
-			Error: "Not authenticated",
-		})
+		c.JSON(http.StatusUnauthorized, ErrorResponseData(
+			http.StatusUnauthorized,
+			"Not authenticated",
+		))
 		return
 	}
 
 	// Sign out using Supabase Auth
 	err := h.supabaseClient.SignOut(c.Request.Context(), token.(string))
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, ErrorResponse{
-			Error: "Failed to logout",
-		})
+		c.JSON(http.StatusInternalServerError, ErrorResponseData(
+			http.StatusInternalServerError,
+			"Failed to logout",
+		))
 		return
 	}
 
-	c.JSON(http.StatusOK, SuccessResponse{
-		Message: "Logged out successfully",
-	})
+	c.JSON(http.StatusOK, SuccessResponse(
+		http.StatusOK,
+		"Logged out successfully",
+		nil,
+	))
 }
 
 // RefreshTokenRequest represents the refresh token request
@@ -160,25 +221,30 @@ func (h *AuthHandler) RefreshToken(c *gin.Context) {
 	var req RefreshTokenRequest
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+		c.JSON(http.StatusBadRequest, ErrorResponseData(http.StatusBadRequest, err.Error()))
 		return
 	}
 
 	// Refresh token using Supabase Auth
 	authResp, err := h.supabaseClient.RefreshToken(c.Request.Context(), req.RefreshToken)
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, ErrorResponse{
-			Error: "Invalid refresh token",
-		})
+		c.JSON(http.StatusUnauthorized, ErrorResponseData(
+			http.StatusUnauthorized,
+			"Invalid refresh token",
+		))
 		return
 	}
 
-	c.JSON(http.StatusOK, AuthResponse{
-		AccessToken:  authResp.AccessToken,
-		RefreshToken: authResp.RefreshToken,
-		User:         authResp.User,
-		ExpiresIn:    authResp.ExpiresIn,
-	})
+	c.JSON(http.StatusOK, SuccessResponse(
+		http.StatusOK,
+		"Token refreshed successfully",
+		gin.H{
+			"access_token":  authResp.AccessToken,
+			"refresh_token": authResp.RefreshToken,
+			"user":          authResp.User,
+			"expires_in":    authResp.ExpiresIn,
+		},
+	))
 }
 
 // GetProfile handles getting current user profile
@@ -192,16 +258,32 @@ func (h *AuthHandler) RefreshToken(c *gin.Context) {
 func (h *AuthHandler) GetProfile(c *gin.Context) {
 	userID, exists := GetAuthenticatedUserID(c)
 	if !exists {
-		c.JSON(http.StatusUnauthorized, ErrorResponse{
-			Error: "Not authenticated",
-		})
+		c.JSON(http.StatusUnauthorized, ErrorResponseData(
+			http.StatusUnauthorized,
+			"Not authenticated",
+		))
 		return
 	}
 
-	email, _ := GetAuthenticatedUserEmail(c)
+	// Get user from public.users table by auth_id
+	user, err := h.userUsecase.GetUserByAuthID(c.Request.Context(), userID)
+	if err != nil {
+		// If user not found in public.users, return basic auth data
+		email, _ := GetAuthenticatedUserEmail(c)
+		c.JSON(http.StatusOK, SuccessResponse(
+			http.StatusOK,
+			"Profile not found. Please complete your profile.",
+			gin.H{
+				"auth_id": userID,
+				"email":   email,
+			},
+		))
+		return
+	}
 
-	c.JSON(http.StatusOK, gin.H{
-		"id":    userID,
-		"email": email,
-	})
+	c.JSON(http.StatusOK, SuccessResponse(
+		http.StatusOK,
+		"Profile retrieved successfully",
+		user,
+	))
 }

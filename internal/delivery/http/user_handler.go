@@ -21,17 +21,6 @@ func NewUserHandler(userUsecase usecase.UserUsecase) *UserHandler {
 	}
 }
 
-// ErrorResponse represents an error response
-type ErrorResponse struct {
-	Error string `json:"error"`
-}
-
-// SuccessResponse represents a success response
-type SuccessResponse struct {
-	Message string      `json:"message"`
-	Data    interface{} `json:"data,omitempty"`
-}
-
 // CreateUser handles POST /users
 // @Summary Create a new user
 // @Tags users
@@ -46,7 +35,7 @@ func (h *UserHandler) CreateUser(c *gin.Context) {
 	var req domain.CreateUserRequest
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+		c.JSON(http.StatusBadRequest, ErrorResponseData(http.StatusBadRequest, err.Error()))
 		return
 	}
 
@@ -56,7 +45,11 @@ func (h *UserHandler) CreateUser(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusCreated, user)
+	c.JSON(http.StatusCreated, SuccessResponse(
+		http.StatusCreated,
+		"User created successfully",
+		user,
+	))
 }
 
 // GetUser handles GET /users/:id
@@ -77,7 +70,11 @@ func (h *UserHandler) GetUser(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, user)
+	c.JSON(http.StatusOK, SuccessResponse(
+		http.StatusOK,
+		"User retrieved successfully",
+		user,
+	))
 }
 
 // ListUsers handles GET /users
@@ -94,7 +91,11 @@ func (h *UserHandler) ListUsers(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, users)
+	c.JSON(http.StatusOK, SuccessResponse(
+		http.StatusOK,
+		"Users retrieved successfully",
+		users,
+	))
 }
 
 // UpdateUser handles PUT /users/:id
@@ -114,7 +115,7 @@ func (h *UserHandler) UpdateUser(c *gin.Context) {
 
 	var req domain.UpdateUserRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+		c.JSON(http.StatusBadRequest, ErrorResponseData(http.StatusBadRequest, err.Error()))
 		return
 	}
 
@@ -124,7 +125,11 @@ func (h *UserHandler) UpdateUser(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, user)
+	c.JSON(http.StatusOK, SuccessResponse(
+		http.StatusOK,
+		"User updated successfully",
+		user,
+	))
 }
 
 // DeleteUser handles DELETE /users/:id
@@ -145,21 +150,24 @@ func (h *UserHandler) DeleteUser(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, SuccessResponse{
-		Message: "User deleted successfully",
-	})
+	c.JSON(http.StatusOK, SuccessResponse(
+		http.StatusOK,
+		"User deleted successfully",
+		nil,
+	))
 }
 
 // handleError handles errors and returns appropriate HTTP status codes
 func (h *UserHandler) handleError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, domain.ErrNotFound):
-		c.JSON(http.StatusNotFound, ErrorResponse{Error: "Resource not found"})
+		c.JSON(http.StatusNotFound, ErrorResponseData(http.StatusNotFound, "Resource not found"))
 	case errors.Is(err, domain.ErrInvalidInput):
-		c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+		c.JSON(http.StatusBadRequest, ErrorResponseData(http.StatusBadRequest, err.Error()))
 	case errors.Is(err, domain.ErrConflict):
-		c.JSON(http.StatusConflict, ErrorResponse{Error: err.Error()})
+		c.JSON(http.StatusConflict, ErrorResponseData(http.StatusConflict, err.Error()))
 	default:
-		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Internal server error"})
+		// Log actual error for debugging
+		c.JSON(http.StatusInternalServerError, ErrorResponseData(http.StatusInternalServerError, "Internal server error: "+err.Error()))
 	}
 }

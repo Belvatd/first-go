@@ -33,7 +33,7 @@ func main() {
 
 	// Initialize HTTP handlers
 	userHandler := httpDelivery.NewUserHandler(userUsecase)
-	authHandler := httpDelivery.NewAuthHandler(supabaseClient)
+	authHandler := httpDelivery.NewAuthHandler(supabaseClient, userUsecase)
 
 	// Initialize middleware
 	authMiddleware := httpDelivery.NewAuthMiddleware(supabaseClient)

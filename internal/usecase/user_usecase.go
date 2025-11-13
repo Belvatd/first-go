@@ -11,6 +11,7 @@ import (
 type UserUsecase interface {
 	CreateUser(ctx context.Context, req *domain.CreateUserRequest) (*domain.User, error)
 	GetUser(ctx context.Context, id string) (*domain.User, error)
+	GetUserByAuthID(ctx context.Context, authID string) (*domain.User, error)
 	ListUsers(ctx context.Context) ([]*domain.User, error)
 	UpdateUser(ctx context.Context, id string, req *domain.UpdateUserRequest) (*domain.User, error)
 	DeleteUser(ctx context.Context, id string) error
@@ -46,6 +47,16 @@ func (u *userUsecase) GetUser(ctx context.Context, id string) (*domain.User, err
 	user, err := u.userRepo.GetByID(ctx, id)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get user: %w", err)
+	}
+
+	return user, nil
+}
+
+// GetUserByAuthID retrieves a user by auth ID
+func (u *userUsecase) GetUserByAuthID(ctx context.Context, authID string) (*domain.User, error) {
+	user, err := u.userRepo.GetByAuthID(ctx, authID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get user by auth_id: %w", err)
 	}
 
 	return user, nil

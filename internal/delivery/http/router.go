@@ -24,9 +24,11 @@ func NewRouter(userHandler *UserHandler, authHandler *AuthHandler, authMiddlewar
 func (r *Router) Setup(engine *gin.Engine) {
 	// Health check (public)
 	engine.GET("/health", func(c *gin.Context) {
-		c.JSON(200, gin.H{
-			"status": "ok",
-		})
+		c.JSON(200, SuccessResponse(
+			200,
+			"Service is healthy",
+			gin.H{"status": "ok"},
+		))
 	})
 
 	// API v1 routes

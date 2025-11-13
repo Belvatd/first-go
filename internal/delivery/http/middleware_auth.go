@@ -26,9 +26,10 @@ func (m *AuthMiddleware) RequireAuth() gin.HandlerFunc {
 		// 1. Get token from Authorization header
 		authHeader := c.GetHeader("Authorization")
 		if authHeader == "" {
-			c.JSON(http.StatusUnauthorized, ErrorResponse{
-				Error: "Authorization header required",
-			})
+			c.JSON(http.StatusUnauthorized, ErrorResponseData(
+				http.StatusUnauthorized,
+				"Authorization header required",
+			))
 			c.Abort()
 			return
 		}
@@ -36,9 +37,10 @@ func (m *AuthMiddleware) RequireAuth() gin.HandlerFunc {
 		// 2. Extract Bearer token
 		parts := strings.Split(authHeader, " ")
 		if len(parts) != 2 || parts[0] != "Bearer" {
-			c.JSON(http.StatusUnauthorized, ErrorResponse{
-				Error: "Invalid authorization format. Use: Bearer <token>",
-			})
+			c.JSON(http.StatusUnauthorized, ErrorResponseData(
+				http.StatusUnauthorized,
+				"Invalid authorization format. Use: Bearer <token>",
+			))
 			c.Abort()
 			return
 		}
@@ -48,9 +50,10 @@ func (m *AuthMiddleware) RequireAuth() gin.HandlerFunc {
 		// 3. Verify token with Supabase
 		user, err := m.supabaseClient.GetUser(c.Request.Context(), token)
 		if err != nil {
-			c.JSON(http.StatusUnauthorized, ErrorResponse{
-				Error: "Invalid or expired token",
-			})
+			c.JSON(http.StatusUnauthorized, ErrorResponseData(
+				http.StatusUnauthorized,
+				"Invalid or expired token",
+			))
 			c.Abort()
 			return
 		}
@@ -95,9 +98,10 @@ func (m *AuthMiddleware) RequireRole(allowedRoles ...string) gin.HandlerFunc {
 		// Get user_id from context (set by RequireAuth)
 		_, exists := c.Get("user_id")
 		if !exists {
-			c.JSON(http.StatusUnauthorized, ErrorResponse{
-				Error: "User not authenticated",
-			})
+			c.JSON(http.StatusUnauthorized, ErrorResponseData(
+				http.StatusUnauthorized,
+				"User not authenticated",
+			))
 			c.Abort()
 			return
 		}
@@ -117,9 +121,10 @@ func (m *AuthMiddleware) RequireRole(allowedRoles ...string) gin.HandlerFunc {
 		}
 
 		if !allowed {
-			c.JSON(http.StatusForbidden, ErrorResponse{
-				Error: "Insufficient permissions",
-			})
+			c.JSON(http.StatusForbidden, ErrorResponseData(
+				http.StatusForbidden,
+				"Insufficient permissions",
+			))
 			c.Abort()
 			return
 		}

@@ -19,9 +19,10 @@ func (h *AuthHandler) VerifyEmail(c *gin.Context) {
 	tokenType := c.Query("type")
 
 	if token == "" {
-		c.JSON(http.StatusBadRequest, ErrorResponse{
-			Error: "Token is required",
-		})
+		c.JSON(http.StatusBadRequest, ErrorResponseData(
+			http.StatusBadRequest,
+			"Token is required",
+		))
 		return
 	}
 
@@ -29,11 +30,14 @@ func (h *AuthHandler) VerifyEmail(c *gin.Context) {
 	// This endpoint is called when user clicks email confirmation link
 	// Supabase automatically verifies the user
 
-	c.JSON(http.StatusOK, gin.H{
-		"message":    "Email verified successfully",
-		"token":      token,
-		"token_type": tokenType,
-	})
+	c.JSON(http.StatusOK, SuccessResponse(
+		http.StatusOK,
+		"Email verified successfully",
+		gin.H{
+			"token":      token,
+			"token_type": tokenType,
+		},
+	))
 }
 
 // ResendConfirmation resends email confirmation
@@ -51,14 +55,19 @@ func (h *AuthHandler) ResendConfirmation(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+		c.JSON(http.StatusBadRequest, ErrorResponseData(
+			http.StatusBadRequest,
+			err.Error(),
+		))
 		return
 	}
 
 	// Note: Supabase doesn't have direct API for resending confirmation
 	// User needs to sign up again or use Supabase Dashboard
 	
-	c.JSON(http.StatusOK, SuccessResponse{
-		Message: "If the email exists, a confirmation email will be sent",
-	})
+	c.JSON(http.StatusOK, SuccessResponse(
+		http.StatusOK,
+		"If the email exists, a confirmation email will be sent",
+		nil,
+	))
 }
